@@ -1,0 +1,135 @@
+# ─── mTLS for all services ───────────────────────────────────────────────────
+apiVersion: security.istio.io/v1beta1
+kind: PeerAuthentication
+metadata:
+  name: default
+  namespace: smartgarage
+spec:
+  mtls:
+    mode: STRICT
+---
+# ─── Gateway ─────────────────────────────────────────────────────────────────
+apiVersion: networking.istio.io/v1alpha3
+kind: Gateway
+metadata:
+  name: smartgarage-gateway
+  namespace: smartgarage
+spec:
+  selector:
+    istio: ingressgateway
+  servers:
+    - port:
+        number: 80
+        name: http
+        protocol: HTTP
+      hosts:
+        - "*"
+---
+# ─── VirtualService — API Gateway ────────────────────────────────────────────
+apiVersion: networking.istio.io/v1alpha3
+kind: VirtualService
+metadata:
+  name: api-gateway
+  namespace: smartgarage
+spec:
+  hosts:
+    - "*"
+  gateways:
+    - smartgarage-gateway
+  http:
+    - match:
+        - uri:
+            prefix: /api
+      route:
+        - destination:
+            host: api-gateway
+            port:
+              number: 3000
+---
+# ─── DestinationRules with circuit breaking ───────────────────────────────────
+apiVersion: networking.istio.io/v1alpha3
+kind: DestinationRule
+metadata:
+  name: customer-service
+  namespace: smartgarage
+spec:
+  host: customer-service
+  trafficPolicy:
+    connectionPool:
+      tcp:
+        maxConnections: 100
+      http:
+        h2UpgradePolicy: UPGRADE
+        http1MaxPendingRequests: 50
+    outlierDetection:
+      consecutive5xxErrors: 5
+      interval: 30s
+      baseEjectionTime: 30s
+      maxEjectionPercent: 50
+---
+apiVersion: networking.istio.io/v1alpha3
+kind: DestinationRule
+metadata:
+  name: vehicle-service
+  namespace: smartgarage
+spec:
+  host: vehicle-service
+  trafficPolicy:
+    connectionPool:
+      tcp:
+        maxConnections: 100
+    outlierDetection:
+      consecutive5xxErrors: 5
+      interval: 30s
+      baseEjectionTime: 30s
+---
+apiVersion: networking.istio.io/v1alpha3
+kind: DestinationRule
+metadata:
+  name: planning-service
+  namespace: smartgarage
+spec:
+  host: planning-service
+  trafficPolicy:
+    connectionPool:
+      tcp:
+        maxConnections: 100
+    outlierDetection:
+      consecutive5xxErrors: 5
+      interval: 30s
+      baseEjectionTime: 30s
+---
+# ─── Canary deployment example (customer-service v1/v2) ──────────────────────
+apiVersion: networking.istio.io/v1alpha3
+kind: VirtualService
+metadata:
+  name: customer-service-canary
+  namespace: smartgarage
+spec:
+  hosts:
+    - customer-service
+  http:
+    - route:
+        - destination:
+            host: customer-service
+            subset: v1
+          weight: 90
+        - destination:
+            host: customer-service
+            subset: v2
+          weight: 10
+---
+apiVersion: networking.istio.io/v1alpha3
+kind: DestinationRule
+metadata:
+  name: customer-service-versions
+  namespace: smartgarage
+spec:
+  host: customer-service
+  subsets:
+    - name: v1
+      labels:
+        version: v1
+    - name: v2
+      labels:
+        version: v2

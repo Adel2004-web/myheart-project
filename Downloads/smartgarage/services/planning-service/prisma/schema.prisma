@@ -1,0 +1,56 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+model Appointment {
+  id          String            @id @default(uuid())
+  customerId  String
+  vehicleId   String
+  mechanicId  String?
+  title       String
+  description String?           @db.Text
+  status      AppointmentStatus @default(SCHEDULED)
+  scheduledAt DateTime
+  startedAt   DateTime?
+  completedAt DateTime?
+  estimatedDuration Int         @default(60)
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  tasks Task[]
+
+  @@map("appointments")
+}
+
+model Task {
+  id            String     @id @default(uuid())
+  appointmentId String
+  title         String
+  status        TaskStatus @default(PENDING)
+  estimatedCost Decimal?   @db.Decimal(10, 2)
+  actualCost    Decimal?   @db.Decimal(10, 2)
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+
+  appointment Appointment @relation(fields: [appointmentId], references: [id])
+
+  @@map("tasks")
+}
+
+enum AppointmentStatus {
+  SCHEDULED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum TaskStatus {
+  PENDING
+  IN_PROGRESS
+  DONE
+}

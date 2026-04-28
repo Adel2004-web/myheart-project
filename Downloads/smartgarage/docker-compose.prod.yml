@@ -1,0 +1,171 @@
+services:
+  mysql-customers:
+    image: mysql:8.0
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: customers_db
+    command: --default-authentication-plugin=mysql_native_password --innodb-buffer-pool-size=128M
+    volumes:
+      - mysql_customers:/var/lib/mysql
+    restart: always
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-p${MYSQL_ROOT_PASSWORD}"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 60s
+
+  mysql-vehicles:
+    image: mysql:8.0
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: vehicles_db
+    command: --default-authentication-plugin=mysql_native_password --innodb-buffer-pool-size=128M
+    volumes:
+      - mysql_vehicles:/var/lib/mysql
+    restart: always
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-p${MYSQL_ROOT_PASSWORD}"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 60s
+
+  mysql-planning:
+    image: mysql:8.0
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: planning_db
+    command: --default-authentication-plugin=mysql_native_password --innodb-buffer-pool-size=128M
+    volumes:
+      - mysql_planning:/var/lib/mysql
+    restart: always
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-p${MYSQL_ROOT_PASSWORD}"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 60s
+
+  mysql-notifications:
+    image: mysql:8.0
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: notifications_db
+    command: --default-authentication-plugin=mysql_native_password --innodb-buffer-pool-size=128M
+    volumes:
+      - mysql_notifications:/var/lib/mysql
+    restart: always
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-p${MYSQL_ROOT_PASSWORD}"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 60s
+
+  rabbitmq:
+    image: rabbitmq:3.12-management
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASS}
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    restart: always
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 15s
+      timeout: 15s
+      retries: 10
+      start_period: 60s
+
+  customer-service:
+    image: ${REGISTRY}/customer-service:${IMAGE_TAG:-latest}
+    environment:
+      PORT: 3001
+      DATABASE_URL: mysql://root:${MYSQL_ROOT_PASSWORD}@mysql-customers:3306/customers_db
+      RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASS}@rabbitmq:5672
+      JWT_SECRET: ${JWT_SECRET}
+    depends_on:
+      mysql-customers:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    restart: always
+
+  vehicle-service:
+    image: ${REGISTRY}/vehicle-service:${IMAGE_TAG:-latest}
+    environment:
+      PORT: 3002
+      DATABASE_URL: mysql://root:${MYSQL_ROOT_PASSWORD}@mysql-vehicles:3306/vehicles_db
+      RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASS}@rabbitmq:5672
+      JWT_SECRET: ${JWT_SECRET}
+    depends_on:
+      mysql-vehicles:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    restart: always
+
+  planning-service:
+    image: ${REGISTRY}/planning-service:${IMAGE_TAG:-latest}
+    environment:
+      PORT: 3003
+      DATABASE_URL: mysql://root:${MYSQL_ROOT_PASSWORD}@mysql-planning:3306/planning_db
+      RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASS}@rabbitmq:5672
+      JWT_SECRET: ${JWT_SECRET}
+    depends_on:
+      mysql-planning:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    restart: always
+
+  notification-service:
+    image: ${REGISTRY}/notification-service:${IMAGE_TAG:-latest}
+    environment:
+      PORT: 3004
+      DATABASE_URL: mysql://root:${MYSQL_ROOT_PASSWORD}@mysql-notifications:3306/notifications_db
+      RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASS}@rabbitmq:5672
+      SMTP_HOST: ${SMTP_HOST}
+      SMTP_PORT: ${SMTP_PORT}
+      SMTP_USER: ${SMTP_USER}
+      SMTP_PASS: ${SMTP_PASS}
+    depends_on:
+      mysql-notifications:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    restart: always
+
+  api-gateway:
+    image: ${REGISTRY}/api-gateway:${IMAGE_TAG:-latest}
+    ports:
+      - "3000:3000"
+    environment:
+      PORT: 3000
+      JWT_SECRET: ${JWT_SECRET}
+      CUSTOMER_SERVICE_URL: http://customer-service:3001
+      VEHICLE_SERVICE_URL: http://vehicle-service:3002
+      PLANNING_SERVICE_URL: http://planning-service:3003
+      NOTIFICATION_SERVICE_URL: http://notification-service:3004
+    depends_on:
+      - customer-service
+      - vehicle-service
+      - planning-service
+      - notification-service
+    restart: always
+
+  frontend:
+    image: ${REGISTRY}/frontend:${IMAGE_TAG:-latest}
+    ports:
+      - "80:80"
+    depends_on:
+      - api-gateway
+    restart: always
+
+volumes:
+  mysql_customers:
+  mysql_vehicles:
+  mysql_planning:
+  mysql_notifications:
+  rabbitmq_data:

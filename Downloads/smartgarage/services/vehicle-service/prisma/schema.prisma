@@ -1,0 +1,51 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+model Vehicle {
+  id           String    @id @default(uuid())
+  customerId   String
+  brand        String
+  model        String
+  year         Int
+  vin          String    @unique
+  licensePlate String    @unique
+  mileage      Int       @default(0)
+  fuelType     FuelType  @default(GASOLINE)
+  color        String?
+  notes        String?   @db.Text
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  deletedAt    DateTime?
+
+  serviceHistories ServiceHistory[]
+
+  @@map("vehicles")
+}
+
+model ServiceHistory {
+  id          String   @id @default(uuid())
+  vehicleId   String
+  description String   @db.Text
+  mileage     Int
+  cost        Decimal  @db.Decimal(10, 2)
+  serviceDate DateTime
+  createdAt   DateTime @default(now())
+
+  vehicle Vehicle @relation(fields: [vehicleId], references: [id])
+
+  @@map("service_histories")
+}
+
+enum FuelType {
+  GASOLINE
+  DIESEL
+  ELECTRIC
+  HYBRID
+  LPG
+}

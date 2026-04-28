@@ -1,0 +1,203 @@
+services:
+  # ─── Databases ───────────────────────────────────────────────────────────────
+  mysql-customers:
+    image: mysql:8.0
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: customers_db
+      MYSQL_ROOT_HOST: "%"
+    command: --default-authentication-plugin=mysql_native_password --innodb-buffer-pool-size=64M
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_customers:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-proot"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 60s
+
+  mysql-vehicles:
+    image: mysql:8.0
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: vehicles_db
+      MYSQL_ROOT_HOST: "%"
+    command: --default-authentication-plugin=mysql_native_password --innodb-buffer-pool-size=64M
+    ports:
+      - "3307:3306"
+    volumes:
+      - mysql_vehicles:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-proot"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 60s
+
+  mysql-planning:
+    image: mysql:8.0
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: planning_db
+      MYSQL_ROOT_HOST: "%"
+    command: --default-authentication-plugin=mysql_native_password --innodb-buffer-pool-size=64M
+    ports:
+      - "3308:3306"
+    volumes:
+      - mysql_planning:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-proot"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 60s
+
+  mysql-notifications:
+    image: mysql:8.0
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: notifications_db
+      MYSQL_ROOT_HOST: "%"
+    command: --default-authentication-plugin=mysql_native_password --innodb-buffer-pool-size=64M
+    ports:
+      - "3309:3306"
+    volumes:
+      - mysql_notifications:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-proot"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 60s
+
+  # ─── Message Broker ──────────────────────────────────────────────────────────
+  rabbitmq:
+    image: rabbitmq:3.12-management
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    environment:
+      RABBITMQ_DEFAULT_USER: admin
+      RABBITMQ_DEFAULT_PASS: admin
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 15s
+      timeout: 15s
+      retries: 10
+      start_period: 60s
+
+  # ─── Microservices ───────────────────────────────────────────────────────────
+  customer-service:
+    build: ./services/customer-service
+    ports:
+      - "3001:3001"
+    environment:
+      PORT: 3001
+      DATABASE_URL: mysql://root:root@mysql-customers:3306/customers_db
+      RABBITMQ_URL: amqp://admin:admin@rabbitmq:5672
+      JWT_SECRET: super_secret_jwt_key_change_in_prod
+    depends_on:
+      mysql-customers:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    restart: on-failure
+
+  vehicle-service:
+    build: ./services/vehicle-service
+    ports:
+      - "3002:3002"
+    environment:
+      PORT: 3002
+      DATABASE_URL: mysql://root:root@mysql-vehicles:3306/vehicles_db
+      RABBITMQ_URL: amqp://admin:admin@rabbitmq:5672
+      JWT_SECRET: super_secret_jwt_key_change_in_prod
+    depends_on:
+      mysql-vehicles:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    restart: on-failure
+
+  planning-service:
+    build: ./services/planning-service
+    ports:
+      - "3003:3003"
+    environment:
+      PORT: 3003
+      DATABASE_URL: mysql://root:root@mysql-planning:3306/planning_db
+      RABBITMQ_URL: amqp://admin:admin@rabbitmq:5672
+      JWT_SECRET: super_secret_jwt_key_change_in_prod
+      CUSTOMER_SERVICE_URL: http://customer-service:3001
+      VEHICLE_SERVICE_URL: http://vehicle-service:3002
+    depends_on:
+      mysql-planning:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    restart: on-failure
+
+  notification-service:
+    build: ./services/notification-service
+    ports:
+      - "3004:3004"
+    environment:
+      PORT: 3004
+      DATABASE_URL: mysql://root:root@mysql-notifications:3306/notifications_db
+      RABBITMQ_URL: amqp://admin:admin@rabbitmq:5672
+      SMTP_HOST: mailhog
+      SMTP_PORT: 1025
+      SMTP_USER: ""
+      SMTP_PASS: ""
+    depends_on:
+      mysql-notifications:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    restart: on-failure
+
+  # ─── API Gateway ─────────────────────────────────────────────────────────────
+  api-gateway:
+    build: ./api-gateway
+    ports:
+      - "3000:3000"
+    environment:
+      PORT: 3000
+      JWT_SECRET: super_secret_jwt_key_change_in_prod
+      CUSTOMER_SERVICE_URL: http://customer-service:3001
+      VEHICLE_SERVICE_URL: http://vehicle-service:3002
+      PLANNING_SERVICE_URL: http://planning-service:3003
+      NOTIFICATION_SERVICE_URL: http://notification-service:3004
+    depends_on:
+      - customer-service
+      - vehicle-service
+      - planning-service
+      - notification-service
+    restart: on-failure
+
+  # ─── Frontend ─────────────────────────────────────────────────────────────────
+  frontend:
+    build: ./frontend
+    ports:
+      - "5173:80"
+    depends_on:
+      - api-gateway
+    restart: on-failure
+
+  # ─── Dev Tools ───────────────────────────────────────────────────────────────
+  mailhog:
+    image: mailhog/mailhog
+    ports:
+      - "8025:8025"
+      - "1025:1025"
+
+volumes:
+  mysql_customers:
+  mysql_vehicles:
+  mysql_planning:
+  mysql_notifications:
+  rabbitmq_data:
