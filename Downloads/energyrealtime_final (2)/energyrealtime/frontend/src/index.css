@@ -1,0 +1,69 @@
+:root {
+  /* Couleurs — thème "salle de contrôle" */
+  --bg: #0b1220;
+  --panel: #131b2a;
+  --panel-raised: #182338;
+  --border: #22303f;
+  --text: #e8edf2;
+  --text-muted: #7c8b9c;
+  --accent: #4fd8ea;
+  --accent-dim: rgba(79, 216, 234, 0.15);
+
+  /* Sémantique des alertes */
+  --normal: #34d399;
+  --warning: #f5a623;
+  --critical: #ef4444;
+
+  /* Typographie */
+  --font-display: "Space Grotesk", sans-serif;
+  --font-body: "IBM Plex Sans", sans-serif;
+  --font-mono: "IBM Plex Mono", monospace;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-body);
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: var(--accent-dim);
+  color: var(--text);
+}
+
+a {
+  color: var(--accent);
+}
+
+button {
+  font-family: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

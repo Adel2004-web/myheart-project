@@ -1,0 +1,17 @@
+.app {
+  max-width: 1200px;
+  margin: 0 auto;
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.errorBanner {
+  margin: 16px 28px 0;
+  padding: 10px 14px;
+  background: rgba(239, 68, 68, 0.12);
+  border: 1px solid var(--critical);
+  color: var(--critical);
+  border-radius: 8px;
+  font-size: 13px;
+}

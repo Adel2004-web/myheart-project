@@ -1,0 +1,30 @@
+# Environnement
+.env
+*.env
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+
+# Données générées / modèles (ne pas versionner, régénérés par le pipeline)
+backend/app/data/*.parquet
+backend/app/data/models/*.pkl
+
+# OS / éditeurs
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Frontend (Node/Vite)
+frontend/node_modules/
+frontend/dist/
+frontend/.env
+
+# Docker
+*.log

@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<title>EnergyRealtime — Suivi en direct</title>
+<style>
+  :root {
+    --navy: #1f3864;
+    --bg: #0f1620;
+    --panel: #16202c;
+    --border: #263241;
+    --text: #e6edf3;
+    --muted: #8a97a5;
+    --normal: #2e7d32;
+    --warning: #b7791f;
+    --critical: #c0392b;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 24px; font-family: -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg); color: var(--text);
+  }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  .subtitle { color: var(--muted); font-size: 13px; margin-bottom: 20px; }
+  .status-bar {
+    display: flex; align-items: center; gap: 10px; margin-bottom: 20px;
+    padding: 10px 14px; background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
+  }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); }
+  .dot.connected { background: var(--normal); box-shadow: 0 0 8px var(--normal); }
+  .dot.disconnected { background: var(--critical); }
+  #status-text { font-size: 13px; color: var(--muted); }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin-bottom: 20px; }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; }
+  .card .label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+  .card .value { font-size: 22px; font-weight: 600; margin-top: 4px; }
+  table { width: 100%; border-collapse: collapse; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  th, td { text-align: left; padding: 8px 12px; font-size: 13px; border-bottom: 1px solid var(--border); }
+  th { color: var(--muted); font-weight: 500; font-size: 11px; text-transform: uppercase; }
+  tr.normal .badge { background: rgba(46,125,50,0.2); color: #6fcf73; }
+  tr.warning .badge { background: rgba(183,121,31,0.2); color: #e0a83c; }
+  tr.critical .badge { background: rgba(192,57,43,0.2); color: #ff6b5b; }
+  tr.critical { animation: flash 1s ease-out; }
+  @keyframes flash { from { background: rgba(192,57,43,0.35); } to { background: transparent; } }
+  .badge { padding: 2px 8px; border-radius: 10px; font-size: 11px; font-weight: 600; }
+  .anomaly-tag { color: var(--muted); font-size: 11px; font-style: italic; }
+</style>
+</head>
+<body>
+  <h1>EnergyRealtime — Suivi en direct</h1>
+  <div class="subtitle">Flux WebSocket brut (ws://.../ws/mesures) — PB-11/PB-12</div>
+
+  <div class="status-bar">
+    <div class="dot" id="dot"></div>
+    <span id="status-text">Connexion…</span>
+  </div>
+
+  <div class="cards">
+    <div class="card"><div class="label">Dernière valeur</div><div class="value" id="last-value">—</div></div>
+    <div class="card"><div class="label">Score anomalie</div><div class="value" id="last-score">—</div></div>
+    <div class="card"><div class="label">Niveau</div><div class="value" id="last-niveau">—</div></div>
+    <div class="card"><div class="label">Points reçus</div><div class="value" id="count">0</div></div>
+  </div>
+
+  <table>
+    <thead>
+      <tr><th>Horodatage</th><th>Valeur (kW)</th><th>Score</th><th>Niveau</th><th>Règle</th><th>Simulation</th></tr>
+    </thead>
+    <tbody id="rows"></tbody>
+  </table>
+
+<script>
+  const MAX_ROWS = 25;
+  let count = 0;
+
+  function connect() {
+    const proto = window.location.protocol === "https:" ? "wss" : "ws";
+    const ws = new WebSocket(`${proto}://${window.location.host}/ws/mesures`);
+    const dot = document.getElementById("dot");
+    const statusText = document.getElementById("status-text");
+
+    ws.onopen = () => {
+      dot.className = "dot connected";
+      statusText.textContent = "Connecté — en attente du prochain point…";
+    };
+
+    ws.onclose = () => {
+      dot.className = "dot disconnected";
+      statusText.textContent = "Déconnecté — nouvelle tentative dans 3s…";
+      setTimeout(connect, 3000);
+    };
+
+    ws.onerror = () => ws.close();
+
+    ws.onmessage = (event) => {
+      const point = JSON.parse(event.data);
+      count += 1;
+      document.getElementById("count").textContent = count;
+      document.getElementById("last-value").textContent = point.valeur_kw.toFixed(1) + " kW";
+      document.getElementById("last-score").textContent =
+        point.score_anomalie !== null ? point.score_anomalie.toFixed(3) : "—";
+      document.getElementById("last-niveau").textContent = point.niveau_alerte || "—";
+
+      const tbody = document.getElementById("rows");
+      const tr = document.createElement("tr");
+      tr.className = point.niveau_alerte || "normal";
+      tr.innerHTML = `
+        <td>${point.horodatage}</td>
+        <td>${point.valeur_kw.toFixed(1)}</td>
+        <td>${point.score_anomalie !== null ? point.score_anomalie.toFixed(3) : "—"}</td>
+        <td><span class="badge">${point.niveau_alerte || "—"}</span></td>
+        <td>${point.regle_declenchee || "—"}</td>
+        <td>${point.anomaly_injected ? `<span class="anomaly-tag">${point.anomaly_injected} (démo)</span>` : ""}</td>
+      `;
+      tbody.prepend(tr);
+      while (tbody.children.length > MAX_ROWS) tbody.removeChild(tbody.lastChild);
+    };
+  }
+
+  connect();
+</script>
+</body>
+</html>
